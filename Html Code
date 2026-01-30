@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Single Star Position Calculator</title>
+<style>
+body {
+    font-family: Arial;
+    background:#0b0f1a;
+    color:#eaeaea;
+    padding:20px;
+}
+fieldset {
+    border:1px solid #444;
+    padding:15px;
+    margin-bottom:20px;
+}
+legend {
+    padding:0 10px;
+    font-weight:bold;
+}
+textarea, input, button {
+    width:100%;
+    margin:6px 0;
+    padding:6px;
+    background:#121826;
+    color:#fff;
+    border:1px solid #444;
+}
+button {
+    cursor:pointer;
+}
+.output {
+    background:#05070c;
+    padding:10px;
+    border:1px solid #333;
+    white-space:pre-wrap;
+    font-family:monospace;
+}
+</style>
+</head>
+<body>
+
+<h1>Single Star Position Calculator</h1>
+
+<fieldset>
+<legend>Star Info</legend>
+<textarea id="starText" rows="6" placeholder="Paste star info here"></textarea>
+<input id="ra" placeholder="RA (e.g., 14h 39m 36.49400s)">
+<input id="dec" placeholder="Dec (e.g., −60° 50′ 02.3737″)">
+<input id="dist" placeholder="Distance (ly)">
+<button onclick="loadStar()">Load Star Info</button>
+</fieldset>
+
+<fieldset>
+<legend>Result</legend>
+<div id="output" class="output"></div>
+</fieldset>
+
+<script>
+// Helper functions
+function cleanNumber(str){ return parseFloat(str.replace(/\[.*?\]/g,'')); }
+
+// Load star info from text
+function loadStar(){
+    let text = document.getElementById('starText').value;
+
+    // RA
+    let raM = text.match(/(\d+h\s*\d+m\s*[\d.]+s)/);
+    if(raM) document.getElementById('ra').value = raM[1];
+
+    // Dec
+    let decM = text.match(/([−\-+]?\d+°\s*\d+′\s*[\d.]+″)/);
+    if(decM) document.getElementById('dec').value = decM[1];
+
+    let distM = text.match(/Distance\s*([\d.]+)(?:\s*±\s*[\d.]+)?\s*(ly|au)/i);
+if (distM) {
+    document.getElementById('dist').value = parseFloat(distM[1]);
+}
+
+
+    // Automatically calculate position after loading
+    calculatePosition();
+}
+
+// RA/Dec → radians
+function raDecStrToRad(strRA, strDec){
+    strRA = strRA.replace(/−/g,'-');
+    strDec = strDec.replace(/−/g,'-');
+
+    let raM = strRA.match(/(\d+)h\s*(\d+)m\s*([\d.]+)s/);
+    let decM = strDec.match(/([+\-]?\d+)°\s*(\d+)′\s*([\d.]+)″/);
+    if(!raM || !decM) return null;
+
+    let raDeg = 15*(+raM[1] + +raM[2]/60 + +raM[3]/3600);
+    let raRad = raDeg * Math.PI/180;
+
+    let sign = decM[1].startsWith('-')?-1:1;
+    let decDeg = sign*(Math.abs(+decM[1]) + +decM[2]/60 + +decM[3]/3600);
+    let decRad = decDeg * Math.PI/180;
+
+    return [raRad, decRad];
+}
+
+// Sky → XYZ in light-years
+function skyToXYZ(raRad, decRad, distLy){
+    const x = distLy * Math.cos(decRad) * Math.cos(raRad);
+    const y = distLy * Math.cos(decRad) * Math.sin(raRad);
+    const z = distLy * Math.sin(decRad);
+    return [x, y, z];
+}
+
+// Round to trillionth (1e-12)
+function roundPos(val){ return Math.round(val * 1e12)/1e12; } // ly
+
+// Calculate position when input changes
+document.getElementById('dist').addEventListener('change', calculatePosition);
+document.getElementById('ra').addEventListener('change', calculatePosition);
+document.getElementById('dec').addEventListener('change', calculatePosition);
+
+function calculatePosition(){
+    let ra = document.getElementById('ra').value;
+    let dec = document.getElementById('dec').value;
+    let dist = parseFloat(document.getElementById('dist').value);
+    if(!ra || !dec || isNaN(dist)) return;
+
+    let raDec = raDecStrToRad(ra, dec);
+    if(!raDec) return;
+
+    let pos = skyToXYZ(raDec[0], raDec[1], dist);
+
+    document.getElementById('output').textContent = 
+        `Star Position:\nX: ${roundPos(pos[0])}ly\nY: ${roundPos(pos[1])}ly\nZ: ${roundPos(pos[2])}ly`;
+}
+</script>
+
+</body>
+</html>
