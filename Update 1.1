@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Single Star Position Calculator</title>
+<style>
+body {
+    font-family: Arial;
+    background:#0b0f1a;
+    color:#eaeaea;
+    padding:20px;
+}
+fieldset {
+    border:1px solid #444;
+    padding:15px;
+    margin-bottom:20px;
+}
+legend { font-weight:bold; }
+
+textarea, input, button {
+    width:100%;
+    margin:6px 0;
+    padding:6px;
+    background:#121826;
+    color:#fff;
+    border:1px solid #444;
+}
+
+button {
+    cursor:pointer;
+    font-size:0.85em;
+}
+
+.output {
+    background:#05070c;
+    padding:10px;
+    border:1px solid #333;
+    white-space:pre-wrap;
+    font-family:monospace;
+}
+
+.feedback { color:#0f0; font-size:0.9em; }
+.error { color:#f33; font-size:0.9em; }
+
+/* Settings */
+#settingsBtn{
+    position:fixed;
+    top:12px;
+    right:12px;
+    width:34px;
+    height:34px;
+    background:#2a2a2a;
+    border:1px solid #555;
+    border-radius:50%;
+    color:#ccc;
+}
+#settingsPanel{
+    display:none;
+    position:fixed;
+    top:54px;
+    right:12px;
+    background:#101222;
+    border:1px solid #555;
+    padding:10px;
+    width:260px;
+}
+
+#manualProps{ display:none; }
+
+/* COPY BUTTON GRID */
+.copy-grid {
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:6px;
+    margin-top:6px;
+}
+.copy-grid.two {
+    grid-template-columns: repeat(2, 1fr);
+}
+</style>
+</head>
+<body>
+
+<h1>Single Star Position Calculator</h1>
+
+<fieldset>
+<legend>Star Info</legend>
+<textarea id="starText" rows="6" placeholder="Paste star info here"></textarea>
+<input id="ra" placeholder="RA (e.g. 14h 39m 36.49400s)">
+<input id="dec" placeholder="Dec (e.g. −60° 50′ 02.3737″)">
+<input id="dist" placeholder="Distance (ly)">
+<input id="epoch" value="2013-12-31 19:00:00">
+
+<div id="manualProps">
+<input id="massManual" placeholder="Mass (M☉)">
+<input id="radiusManual" placeholder="Radius (R☉)">
+<input id="tempManual" placeholder="Temperature (K)">
+<input id="lumManual" placeholder="Luminosity (L☉)">
+</div>
+
+<button onclick="loadStar()">Load Star Info</button>
+<button onclick="clearInputs()">Clear</button>
+</fieldset>
+
+<button id="settingsBtn" onclick="toggleSettings()">⚙</button>
+
+<div id="settingsPanel">
+<b>QoL Settings</b><br><br>
+<label><input type="checkbox" id="fullPrecision" checked> Full precision</label><br>
+<label><input type="checkbox" id="showFeedback" checked> Show feedback</label><br>
+<label><input type="checkbox" id="showProperties" onchange="toggleManual()"> Show star properties</label>
+</div>
+
+<fieldset>
+<legend>Result</legend>
+<div id="output" class="output"></div>
+
+<!-- ROW 1: XYZ -->
+<div class="copy-grid">
+<button onclick="copyVector('x')">Copy X</button>
+<button onclick="copyVector('y')">Copy Y</button>
+<button onclick="copyVector('z')">Copy Z</button>
+</div>
+
+<!-- ROW 2: Copy All, Mass, Radius -->
+<div id="propertyButtonsRow2" class="copy-grid" style="display:none;">
+<button onclick="copyAll()">Copy All</button>
+<button onclick="copyProp('mass')">Copy Mass</button>
+<button onclick="copyProp('radius')">Copy Radius</button>
+</div>
+
+<!-- ROW 3: Temp & Lum -->
+<div id="propertyButtons" class="copy-grid two" style="display:none;">
+<button onclick="copyProp('temp')">Copy Temp</button>
+<button onclick="copyProp('lum')">Copy Luminosity</button>
+</div>
+
+<div id="feedback" class="feedback"></div>
+<div id="errorMsg" class="error"></div>
+</fieldset>
+
+<script>
+const $=id=>document.getElementById(id);
+
+// Settings
+function toggleSettings(){
+    settingsPanel.style.display = getComputedStyle(settingsPanel).display==='none'?'block':'none';
+}
+function toggleManual(){
+    manualProps.style.display = showProperties.checked?'block':'none';
+    propertyButtons.style.display = showProperties.checked?'grid':'none';
+    propertyButtonsRow2.style.display = showProperties.checked?'grid':'none';
+}
+
+// Clear
+function clearInputs(){
+    ['starText','ra','dec','dist','massManual','radiusManual','tempManual','lumManual']
+    .forEach(i=>$(i).value='');
+    output.textContent='';
+    feedback.textContent='';
+    errorMsg.textContent='';
+}
+
+// Feedback
+function showFeedback(msg){
+    if(showFeedback.checked){
+        feedback.textContent=msg;
+        setTimeout(()=>feedback.textContent='',1000);
+    }
+}
+
+// Clipboard fallback
+function copyToClipboard(text){
+    if(!text) return;
+    try{
+        navigator.clipboard.writeText(text).then(()=>showFeedback('Copied!'))
+        .catch(()=>{
+            const t=document.createElement('textarea');
+            t.value=text;
+            document.body.appendChild(t);
+            t.select();
+            try { document.execCommand('copy'); showFeedback('Copied (fallback)'); } 
+            catch{ errorMsg.textContent='Clipboard denied'; }
+            document.body.removeChild(t);
+        });
+    }catch{
+        const t=document.createElement('textarea');
+        t.value=text;
+        document.body.appendChild(t);
+        t.select();
+        try { document.execCommand('copy'); showFeedback('Copied (fallback)'); } 
+        catch{ errorMsg.textContent='Clipboard denied'; }
+        document.body.removeChild(t);
+    }
+}
+
+// Copy functions
+function copyVector(c){
+    const line=output.textContent.split('\n').find(l=>l.startsWith(c.toUpperCase()+':'));
+    if(line) copyToClipboard(line.split(':')[1].trim());
+    showFeedback(c.toUpperCase()+' copied!');
+}
+function copyAll(){
+    if(output.textContent) copyToClipboard(output.textContent);
+    showFeedback('All copied!');
+}
+function copyProp(prop){
+    const map={'mass':'massManual','radius':'radiusManual','temp':'tempManual','lum':'lumManual'};
+    let val=$(map[prop]).value;
+    if(!val) return;
+
+    // Append unit
+    if(prop==='mass') val += 's';
+    if(prop==='radius') val += 's';
+    if(prop==='temp') val += 'K';
+    if(prop==='lum') val += 'L';
+
+    copyToClipboard(val);
+    showFeedback(prop.charAt(0).toUpperCase()+prop.slice(1)+' copied!');
+}
+
+// --- Extraction helpers ---
+function cleanNumber(raw){ if(!raw) return ''; return raw.replace(/,/g,'').replace(/±.*$/,'').replace(/\+.*$/,'').replace(/\[.*?\]/g,'').trim(); }
+function extract(text,label){
+    const r=new RegExp(label+'[^0-9]*([\\d.,]+[^\\s]*)','i');
+    const m=text.match(r);
+    return m?cleanNumber(m[1]):'';
+}
+function extractDistance(text){
+    const m=text.match(/Distance[^0-9]*([\d,\.]+)\s*(ly|au)?/i);
+    if(!m) return null;
+    let v=parseFloat(m[1].replace(/,/g,''));
+    if(m[2]&&m[2].toLowerCase()==='au') v/=63241.077;
+    return v;
+}
+
+// RA/Dec → radians
+function raDecStrToRad(ra,dec){
+    ra=ra.replace(/−/g,'-'); dec=dec.replace(/−/g,'-');
+    const r=ra.match(/(\d+)h\s*(\d+)m\s*([\d.]+)s/);
+    const d=dec.match(/([+\-]?\d+)°\s*(\d+)′\s*([\d.]+)″/);
+    if(!r||!d) return null;
+    const raRad=15*(+r[1]+r[2]/60+r[3]/3600)*Math.PI/180;
+    const s=d[1].startsWith('-')?-1:1;
+    const decRad=s*(Math.abs(d[1])+d[2]/60+d[3]/3600)*Math.PI/180;
+    return [raRad,decRad];
+}
+
+// Auto-load on input
+starText.addEventListener('input',()=>setTimeout(loadStar,100));
+
+// Load star info
+function loadStar(){
+    errorMsg.textContent='';
+    const t=starText.value;
+
+    const raM=t.match(/(\d+h\s*\d+m\s*[\d.]+s)/); if(raM) ra.value=raM[1];
+    const decM=t.match(/([−\-+]?\d+°\s*\d+′\s*[\d.]+″)/); if(decM) dec.value=decM[1];
+    const d=extractDistance(t); if(d!==null) dist.value=d;
+
+    if(showProperties.checked){
+        massManual.value=extract(t,'Mass');
+        radiusManual.value=extract(t,'Radius');
+        tempManual.value=extract(t,'Temperature');
+        lumManual.value=extract(t,'Luminosity');
+    }
+
+    calculatePosition();
+}
+
+// Calculate XYZ
+function calculatePosition(){
+    const r=raDecStrToRad(ra.value,dec.value);
+    const d=parseFloat(dist.value);
+    if(!r||isNaN(d)){ errorMsg.textContent='Error: Invalid RA/Dec/Distance'; return; }
+    const x=d*Math.cos(r[1])*Math.cos(r[0]);
+    const y=d*Math.cos(r[1])*Math.sin(r[0]);
+    const z=d*Math.sin(r[1]);
+    const f=v=>fullPrecision.checked?v:Math.round(v*1e12)/1e12;
+    let out=`Epoch: ${epoch.value}\nX: ${f(x)} ly\nY: ${f(y)} ly\nZ: ${f(z)} ly`;
+
+    if(showProperties.checked){
+        if(massManual.value) out+=`\nMass: ${massManual.value} M☉`;
+        if(radiusManual.value) out+=`\nRadius: ${radiusManual.value} R☉`;
+        if(tempManual.value) out+=`\nTemperature: ${tempManual.value} K`;
+        if(lumManual.value) out+=`\nLuminosity: ${lumManual.value} L☉`;
+    }
+
+    output.textContent=out;
+    showFeedback('✓ Calculated');
+}
+
+// Live calculation
+['ra','dec','dist','epoch','massManual','radiusManual','tempManual','lumManual'].forEach(id=>{
+    $(id).addEventListener('input',calculatePosition);
+});
+</script>
+</body>
+</html>
